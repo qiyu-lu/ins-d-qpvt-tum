@@ -17,7 +17,7 @@
 - TUM 时间戳 = `ms_gps / 1000`(秒);每行 8 列 `timestamp east north up qx qy qz qw`,浮点格式 `.6f`。
 - 有效性过滤:`-90 ≤ lat ≤ 90` 且 `-180 ≤ lon ≤ 180` 且 `abs(alt) < 10000` 且 `ms_gps > 0`。
 - 黄金参考测试数据:仓库根目录 `F2006610-2026-07-03-21-59-14.bin`(128 字节文件头 + 2205×94 字节纯 payload)与 `...txt`(GUI 导出,38 列;列索引 Lk0-3=0..3, Latitude=17, Longitude=18, Altitude=19, ms_gps=29)。
-- 帧结构:`[AA 55][type(1)][id(1)][length(2,LE)][payload(n)][checksum(2,LE)]`,其中 `length = n+6`,`checksum = (sum of bytes[2 : 2+length]) & 0xFFFF`(即 type..payload 末字节的算术和低16位)。
+- 帧结构:`[AA 55][type(1)][id(1)][length(2,LE)][payload(n)][checksum(2,LE)]`,其中 `length = n+6`,总帧长 `= length + 2 = n+8`。checksum 覆盖范围是 type 到 payload 末字节(不含 checksum 两字节),即 `frame[2:length]`;`checksum = sum(frame[2:length]) & 0xFFFF`,checksum 两字节位于 `frame[length:length+2]`,payload 为 `frame[6:length]`。
 
 ---
 
@@ -307,6 +307,7 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'ins_d_qpvt.framing'`
 import struct
 
 HEADER = b"\xaa\x55"
+MAX_FRAME_LEN = 512     # length 字段合理上限;超过即视为伪帧头,立即重新同步(QPVT length=100)
 
 
 def frame_checksum(core: bytes) -> int:
@@ -340,9 +341,9 @@ class FrameReader:
             if len(self._buf) < 6:
                 break
             length = struct.unpack_from("<H", self._buf, 4)[0]
-            total = length + 2              # length = 从 byte2 到 checksum 末字节的字节数
-            if length < 6:
-                # 非法长度,跳过这个帧头重找
+            total = length + 2              # 总帧长 = length + 2(加 checksum 两字节)
+            if length < 6 or length > MAX_FRAME_LEN:
+                # 非法长度(过小或过大),跳过这个帧头立即重找,避免长时间等待
                 self.resync_bytes += 2
                 del self._buf[:2]
                 continue
@@ -350,11 +351,11 @@ class FrameReader:
             if len(self._buf) < total:
                 break
             frame = bytes(self._buf[:total])
-            core = frame[2:2 + length]      # type/id/length/payload
-            ck_read = struct.unpack_from("<H", frame, 2 + length)[0]
+            core = frame[2:length]          # type/id/length/payload(不含 checksum)
+            ck_read = struct.unpack_from("<H", frame, length)[0]
             if frame_checksum(core) == ck_read:
                 msg_id = frame[3]
-                payload = frame[6:2 + length]
+                payload = frame[6:length]
                 out.append((msg_id, payload))
                 del self._buf[:total]
             else:
