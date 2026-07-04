@@ -1,5 +1,4 @@
 import struct
-import pytest
 from ins_d_qpvt.framing import FrameReader, HEADER, frame_checksum
 
 
@@ -58,3 +57,13 @@ def test_bad_checksum_dropped_and_recovers():
 def test_checksum_value():
     core = bytes([1, 0x58]) + struct.pack("<H", 100) + bytes(94)
     assert frame_checksum(core) == (1 + 0x58 + 100) & 0xFFFF
+
+
+def test_oversized_length_resyncs_immediately():
+    # 伪帧头后跟一个过大的 length 字段,不应卡住等待;应立即重新同步到后面的好帧
+    bogus = HEADER + bytes([1, 0x58]) + struct.pack("<H", 60000) + b"\x00" * 4
+    good = make_frame(bytes([9] * 94))
+    r = FrameReader()
+    out = r.feed(bogus + good)
+    assert len(out) == 1
+    assert out[0][1] == bytes([9] * 94)

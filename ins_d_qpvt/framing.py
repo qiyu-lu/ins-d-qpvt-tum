@@ -2,6 +2,7 @@
 import struct
 
 HEADER = b"\xaa\x55"
+MAX_FRAME_LEN = 512     # length 字段合理上限;超过即视为伪帧头,立即重新同步(QPVT length=100)
 
 
 def frame_checksum(core: bytes) -> int:
@@ -35,9 +36,9 @@ class FrameReader:
             if len(self._buf) < 6:
                 break
             length = struct.unpack_from("<H", self._buf, 4)[0]
-            total = length + 2              # length = 从 byte2 到 checksum 末字节的字节数
-            if length < 6:
-                # 非法长度,跳过这个帧头重找
+            total = length + 2              # 总帧长 = length + 2(加 checksum 两字节)
+            if length < 6 or length > MAX_FRAME_LEN:
+                # 非法长度(过小或过大),跳过这个帧头立即重找,避免长时间等待伪帧
                 self.resync_bytes += 2
                 del self._buf[:2]
                 continue
@@ -45,8 +46,8 @@ class FrameReader:
             if len(self._buf) < total:
                 break
             frame = bytes(self._buf[:total])
-            core = frame[2:2 + length - 2]  # type/id/length/payload
-            ck_read = struct.unpack_from("<H", frame, 2 + length - 2)[0]
+            core = frame[2:length]          # type/id/length/payload(不含 checksum)
+            ck_read = struct.unpack_from("<H", frame, length)[0]
             if frame_checksum(core) == ck_read:
                 msg_id = frame[3]
                 payload = frame[6:length]

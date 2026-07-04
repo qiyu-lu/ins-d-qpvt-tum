@@ -38,7 +38,6 @@ def main():
     ap.add_argument("--outdir", default="gt_out")
     args = ap.parse_args()
 
-    ser = serial.Serial(args.port, args.baud, timeout=0)
     reader = FrameReader()
     rec = Recorder()
 
@@ -53,7 +52,9 @@ def main():
     print(f"打开 {args.port} @ {args.baud};回车/s 开始或停止录制,q 退出。")
 
     old = termios.tcgetattr(sys.stdin)
+    ser = None
     try:
+        ser = serial.Serial(args.port, args.baud, timeout=0)
         tty.setcbreak(sys.stdin.fileno())
         while True:
             data = ser.read(4096)
@@ -103,9 +104,10 @@ def main():
     finally:
         if rec.recording:
             rec.stop()
-            print(f"\n[退出前保存] {rec.current_path}")
+            print(f"\n[退出前保存] {rec.current_path}  共 {rec.written} 帧")
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, old)
-        ser.close()
+        if ser is not None:
+            ser.close()
         print("\n已退出。")
 
 
