@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 gt_out/
 *.tum
+.superpowers/
+F2006610-*

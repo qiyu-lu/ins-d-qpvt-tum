@@ -10,6 +10,13 @@ TXT = REPO / "F2006610-2026-07-03-21-59-14.txt"
 BIN_HEADER_LEN = 128
 N_FRAMES = 2205
 
+# 黄金参考数据集包含设备真实 GPS 坐标,未纳入公开仓库(见 .gitignore)。
+# 本地有这两个文件时跑零误差端到端验证;文件缺失(如公开仓库 clone)则自动跳过。
+pytestmark = pytest.mark.skipif(
+    not (BIN.exists() and TXT.exists()),
+    reason="黄金参考 bin/txt 不在本地(未纳入公开仓库);跳过端到端验证",
+)
+
 
 def bin_payloads():
     """从 GUI bin(128字节头 + N×94)取出各帧纯 payload。"""
