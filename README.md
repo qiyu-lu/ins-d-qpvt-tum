@@ -20,6 +20,20 @@ TUM 每行:`timestamp east north up qx qy qz qw`
 - 位置为 ENU,原点 = 每段第一个有效帧的经纬高(pymap3d.geodetic2enu)
 - 四元数原样透传 `q0 q1 q2 q3 -> qx qy qz qw`
 
+## 实时/离线查看轨迹(可选)
+
+`watch_tum.py` 是一个**独立进程、只读 `.tum` 文件**的俯视图查看器,用于快速确认真值是否真实。因为只读文件、和录制程序完全解耦,**不会影响录制、不会丢帧**。
+
+    # 录完即看(指定文件)
+    python3 watch_tum.py gt_out/gt_20260703_235100.tum
+
+    # 边录边看(另开一个终端,自动盯住 gt_out 里最新的 gt_*.tum,默认 0.5s 刷新)
+    python3 watch_tum.py --outdir gt_out --follow
+
+显示 East–North 俯视轨迹、起点/当前点,标题给出帧数、时长、累计路径长、起止直线位移。关闭窗口或 Ctrl-C 退出。
+
+> 提示:室内无 GNSS 固定时,轨迹多为缓慢惯性漂移,形状"像在动"但不可当真值——判断可信度应以 GNSS 解算状态为准。
+
 ## 现场联调清单
 
 1. 接好串口,确认设备上电、处于 Continuous QPVT 输出。
